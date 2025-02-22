@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Morpion</title>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        font-family: "Segoe UI", Roboto, Arial, sans-serif;
+        background: #1f2233;
+        color: #f5f5f7;
+      }
+      h1 { margin: 0 0 4px; letter-spacing: 2px; }
+      .subtitle { color: #9aa0b5; margin: 0 0 20px; font-size: 0.9rem; }
+      #status {
+        min-height: 28px;
+        font-size: 1.2rem;
+        font-weight: 600;
+        margin-bottom: 16px;
+        text-align: center;
+      }
+      #board {
+        display: grid;
+        grid-template-columns: repeat(3, 96px);
+        grid-template-rows: repeat(3, 96px);
+        gap: 8px;
+        background: #2b2f45;
+        padding: 8px;
+        border-radius: 12px;
+      }
+      .cell {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 3rem;
+        font-weight: 700;
+        background: #383d59;
+        border: none;
+        border-radius: 8px;
+        color: #f5f5f7;
+        cursor: pointer;
+        transition: background 0.15s, transform 0.05s;
+      }
+      .cell:hover:not(:disabled) { background: #444a6e; }
+      .cell:active:not(:disabled) { transform: scale(0.96); }
+      .cell:disabled { cursor: default; }
+      .cell.x { color: #ff7b72; }
+      .cell.o { color: #58a6ff; }
+      #message { min-height: 22px; color: #ffd24a; margin-top: 14px; font-size: 0.95rem; }
+      button.action {
+        margin-top: 20px;
+        padding: 11px 24px;
+        font-size: 1rem;
+        font-weight: 600;
+        border: none;
+        border-radius: 8px;
+        background: #ff7b72;
+        color: #1f2233;
+        cursor: pointer;
+      }
+      button.action:hover { opacity: 0.9; }
+    </style>
+  </head>
+  <body>
+    <h1>Morpion</h1>
+    <p class="subtitle">Interface branchée sur l'API Spring Boot</p>
+
+    <div id="status">Chargement...</div>
+    <div id="board"></div>
+    <div id="message"></div>
+    <button class="action" onclick="newGame()">Nouvelle partie</button>
+
+    <script>
+      const API = "/api/game";
+      let gameId = null;
+      let board = [[null, null, null], [null, null, null], [null, null, null]];
+      let status = "IN_PROGRESS";
+      let currentPlayer = "X";
+
+      const boardEl = document.getElementById("board");
+      const statusEl = document.getElementById("status");
+      const messageEl = document.getElementById("message");
+
+      // Construit les 9 cases une seule fois
+      const cells = [];
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 3; c++) {
+          const btn = document.createElement("button");
+          btn.className = "cell";
+          btn.addEventListener("click", () => play(r, c));
+          boardEl.appendChild(btn);
+          cells.push(btn);
+        }
+      }
+
+      async function newGame() {
+        setMessage("");
+        try {
+          const res = await fetch(`${API}/start`, { method: "POST" });
+          applyGame(await res.json());
+        } catch (e) {
+          setMessage("Impossible de contacter le serveur. L'application est-elle lancée ?");
+        }
+      }
+
+      async function play(r, c) {
+        if (!gameId || status !== "IN_PROGRESS" || board[r][c]) return;
+        setMessage("");
+        try {
+          const res = await fetch(`${API}/${gameId}/move?row=${r}&col=${c}`, { method: "POST" });
+          if (res.ok) {
+            applyGame(await res.json());
+          } else {
+            setMessage(await res.text());
+          }
+        } catch (e) {
+          setMessage("Erreur de connexion au serveur.");
+        }
+      }
+
+      function applyGame(game) {
+        gameId = game.id;
+        board = game.board;
+        status = game.status;
+        currentPlayer = game.currentPlayer;
+        render();
+      }
+
+      function render() {
+        for (let r = 0; r < 3; r++) {
+          for (let c = 0; c < 3; c++) {
+            const v = board[r][c];
+            const cell = cells[r * 3 + c];
+            cell.textContent = v || "";
+            cell.classList.toggle("x", v === "X");
+            cell.classList.toggle("o", v === "O");
+            cell.disabled = !!v || status !== "IN_PROGRESS";
+          }
+        }
+        if (status === "X_WON") statusEl.textContent = "X a gagné !";
+        else if (status === "O_WON") statusEl.textContent = "O a gagné !";
+        else if (status === "DRAW") statusEl.textContent = "Match nul !";
+        else statusEl.textContent = `Au tour de : ${currentPlayer}`;
+      }
+
+      function setMessage(txt) { messageEl.textContent = txt; }
+
+      // Démarre une partie au chargement de la page
+      newGame();
+    </script>
+  </body>
+</html>
